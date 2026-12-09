@@ -1,4 +1,4 @@
-name: Build Feather 3.5.1 TLS Beta 1
+name: Build Feather 3.5.1 TLS Beta 2
 
 on:
   push:
@@ -17,10 +17,10 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout Feather 3.5.1 TLS Beta 1
+      - name: Checkout Feather 3.5.1 TLS Beta 2
         uses: actions/checkout@v4
         with:
-          ref: d42c6e6d99ad5638228e6c0c4a94f2695a188db0
+          ref: 7585dd6f549254a17fbe31c1c60fe94879982860
           submodules: recursive
           fetch-depth: 0
 
@@ -128,7 +128,7 @@ jobs:
 
               block, build_count = re.subn(
                   r'(^\s*CURRENT_PROJECT_VERSION\s*=\s*)[^;]+;',
-                  r'\g<1>30510;',
+                  r'\g<1>30511;',
                   block,
                   count=1,
                   flags=re.MULTILINE,
@@ -176,7 +176,7 @@ jobs:
           set -euo pipefail
           swiftc -frontend -parse Feather/Utilities/FullyLocalTLSManager.swift 'Feather/Views/Settings/Installation/Server & SSL/ServerView.swift' Feather/Extensions/FileManager+documents.swift Feather/Backend/Server/ServerInstaller+TLS.swift Feather/FeatherApp.swift
 
-      - name: Compilar Feather 3.5.1 TLS Beta 1
+      - name: Compilar Feather 3.5.1 TLS Beta 2
         run: |
           set -o pipefail
           make iphoneos 2>&1 | tee feather-build.log
@@ -185,7 +185,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Feather-3.5.1-TLS-Beta1-build-log
+          name: Feather-3.5.1-TLS-Beta2-build-log
           path: feather-build.log
           if-no-files-found: warn
           retention-days: 7
@@ -215,7 +215,7 @@ jobs:
           echo "Nome: $DISPLAY_NAME"
 
           test "$VERSION" = "3.5.1"
-          test "$BUILD" = "30510"
+          test "$BUILD" = "30511"
           test "$BUNDLE_ID" = "com.feather.lucas"
           test "$DISPLAY_NAME" = "Feather"
 
@@ -223,16 +223,16 @@ jobs:
           test ! -f /tmp/feather-351-tls/Payload/Feather.app/server.crt
           test ! -f /tmp/feather-351-tls/Payload/Feather.app/commonName.txt
 
-          cp packages/Feather.ipa Feather-3.5.1-TLS-Beta1.ipa
+          cp packages/Feather.ipa Feather-3.5.1-TLS-Beta2.ipa
           cp packages/Feather.ipa Feather.ipa
-          shasum -a 256 Feather-3.5.1-TLS-Beta1.ipa | tee Feather-3.5.1-TLS-Beta1.sha256
+          shasum -a 256 Feather-3.5.1-TLS-Beta2.ipa | tee Feather-3.5.1-TLS-Beta2.sha256
 
       - name: Upload validated test IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Feather-3.5.1-TLS-Beta1
+          name: Feather-3.5.1-TLS-Beta2
           path: |
-            Feather-3.5.1-TLS-Beta1.ipa
-            Feather-3.5.1-TLS-Beta1.sha256
+            Feather-3.5.1-TLS-Beta2.ipa
+            Feather-3.5.1-TLS-Beta2.sha256
           if-no-files-found: error
           retention-days: 14

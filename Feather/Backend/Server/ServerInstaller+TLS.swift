@@ -56,31 +56,19 @@ extension ServerInstaller {
 	}
 	
 	func tls() throws -> TLSConfiguration? {
-		guard
-			let crt = Self.getUrl("server", ext: "crt"),
-			let pem = Self.getUrl("server", ext: "pem")
-		else {
-			return nil
-		}
-		
-		return try TLSConfiguration.makeServerConfiguration(
-			certificateChain: NIOSSLCertificate.fromPEMFile(crt.path).map {
-				NIOSSLCertificateSource.certificate($0)
-			},
-			privateKey: .privateKey(
-				try NIOSSLPrivateKey(file: pem.path, format: .pem)
-			)
+		guard let material = FileManager.default.loadFullyLocalTLS() else { return nil }
+		let chain = try NIOSSLCertificate.fromPEMBytes(Array(material.cert.utf8))
+		let key = try NIOSSLPrivateKey(bytes: Array(material.key.utf8), format: .pem)
+		return TLSConfiguration.makeServerConfiguration(
+			certificateChain: chain.map { .certificate($0) },
+			privateKey: .privateKey(key)
 		)
 	}
-	
+
 	func readCommonName() -> String? {
-		guard let url = Self.getUrl("commonName", ext: "txt") else {
-			return nil
-		}
-		
-		return try? String(contentsOf: url, encoding: .utf8)
-			.trimmingCharacters(in: .whitespacesAndNewlines)
+		FileManager.default.loadFullyLocalTLS()?.commonName
 	}
+
 }
 
 extension ServerInstaller {

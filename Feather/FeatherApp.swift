@@ -13,6 +13,7 @@ import OSLog
 @main
 struct FeatherApp: App {
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+	@Environment(\.scenePhase) private var scenePhase
 	
 	let heartbeat = HeartbeatManager.shared
 	
@@ -37,6 +38,14 @@ struct FeatherApp: App {
 						title: "InvalidHostID",
 						message: .localized("Your pairing file is invalid and is incompatible with your device, please import a valid pairing file.")
 					)
+				}
+			}
+			.task {
+				FullyLocalTLSManager.shared.refreshIfNeeded()
+			}
+			.onChange(of: scenePhase) { phase in
+				if phase == .active {
+					Task { @MainActor in FullyLocalTLSManager.shared.refreshIfNeeded() }
 				}
 			}
 			// dear god help me

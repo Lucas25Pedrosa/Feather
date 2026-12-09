@@ -24,56 +24,44 @@ extension FileManager {
 		fullyLocalTLS.appendingPathComponent(filename)
 	}
 
-	/// Stores the Fully Local certificate, private key and common name outside Documents.
-	func storeFullyLocalTLS(
-		cert: String,
-		key: String,
-		commonName: String
-	) throws {
-		let directory = fullyLocalTLS
-		if !fileExists(atPath: directory.path) {
-			try createDirectory(
-				at: directory,
-				withIntermediateDirectories: true,
-				attributes: nil
-			)
+	/// Reads the atomically stored TLS generation; falls back to the 3.5.0 files.
+	func loadFullyLocalTLS() -> FullyLocalTLSMaterial? {
+		let url = fullyLocalTLS("material.plist")
+		if fileExists(atPath: url.path) {
+			guard let data = try? Data(contentsOf: url),
+			      let material = try? PropertyListDecoder().decode(FullyLocalTLSMaterial.self, from: data),
+			      !material.cert.isEmpty, !material.key.isEmpty, !material.commonName.isEmpty else { return nil }
+			return material
 		}
-
-		let files: [(URL, String)] = [
-			(fullyLocalTLS("server.crt"), cert),
-			(fullyLocalTLS("server.pem"), key),
-			(fullyLocalTLS("commonName.txt"), commonName),
-		]
-
-		for (url, content) in files {
-			try content.write(to: url, atomically: true, encoding: .utf8)
-			try setAttributes(
-				[.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-				ofItemAtPath: url.path
-			)
-		}
+		let certURL = fullyLocalTLS("server.crt")
+		guard let cert = try? String(contentsOf: certURL, encoding: .utf8),
+		      let key = try? String(contentsOf: fullyLocalTLS("server.pem"), encoding: .utf8),
+		      let name = try? String(contentsOf: fullyLocalTLS("commonName.txt"), encoding: .utf8),
+		      !cert.isEmpty, !key.isEmpty, !name.isEmpty else { return nil }
+		let date = (try? attributesOfItem(atPath: certURL.path))?[.modificationDate] as? Date
+		return FullyLocalTLSMaterial(cert: cert, key: key,
+			commonName: name.trimmingCharacters(in: .whitespacesAndNewlines), installedAt: date)
 	}
 
-	/// Indicates whether all required Fully Local TLS files are present and non-empty.
-	var hasFullyLocalTLS: Bool {
-		let requiredFiles = [
-			fullyLocalTLS("server.crt"),
-			fullyLocalTLS("server.pem"),
-			fullyLocalTLS("commonName.txt"),
-		]
-		
-		return requiredFiles.allSatisfy { url in
-			guard
-				fileExists(atPath: url.path),
-				let data = try? Data(contentsOf: url)
-			else {
-				return false
+	func storeFullyLocalTLS(cert: String, key: String, commonName: String) throws {
+		let material = FullyLocalTLSMaterial(cert: cert, key: key, commonName: commonName, installedAt: Date())
+		let info = try material.validate()
+		if let previous = loadFullyLocalTLS(), let old = try? previous.information() {
+			guard info.notAfter >= old.notAfter else { throw FullyLocalTLSError.olderCertificate }
+			if info.fingerprint == old.fingerprint,
+			   previous.key == key, previous.cert == cert, previous.commonName == commonName {
+				return
 			}
-			
-			return !data.isEmpty
 		}
+		let directory = fullyLocalTLS
+		try createDirectory(at: directory, withIntermediateDirectories: true)
+		let data = try PropertyListEncoder().encode(material)
+		try data.write(to: fullyLocalTLS("material.plist"),
+			options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
 	}
-	
+
+	var hasFullyLocalTLS: Bool { loadFullyLocalTLS() != nil }
+
 	/// Removes all locally stored Fully Local TLS material.
 	func removeFullyLocalTLS() throws {
 		let directory = fullyLocalTLS

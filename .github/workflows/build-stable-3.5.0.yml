@@ -1,26 +1,27 @@
-name: Publish Feather 3.5.0 Stable
+name: Build Feather 3.5.1 TLS Beta 1
 
 on:
   push:
     branches:
-      - stable/3.5.0
+      - feature/3.5.1-tls-renewal
     paths:
       - .github/workflows/build-stable-3.5.0.yml
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 jobs:
-  publish:
+  build:
     runs-on: macos-latest
     timeout-minutes: 60
 
     steps:
-      - name: Checkout Feather 3.5.0 Stable
+      - name: Checkout Feather 3.5.1 TLS Beta 1
         uses: actions/checkout@v4
         with:
-          ref: stable/3.5.0
+          ref: feature/3.5.1-tls-renewal
           submodules: recursive
           fetch-depth: 0
 
@@ -128,7 +129,7 @@ jobs:
 
               block, build_count = re.subn(
                   r'(^\s*CURRENT_PROJECT_VERSION\s*=\s*)[^;]+;',
-                  r'\g<1>30502;',
+                  r'\g<1>30510;',
                   block,
                   count=1,
                   flags=re.MULTILINE,
@@ -168,10 +169,15 @@ jobs:
           project.write_text(text, encoding="utf-8")
           PY
 
-          grep -q 'FEATHER_PROJECT_VERSION=3.5.0' Feather.xcconfig
+          grep -q 'FEATHER_PROJECT_VERSION=3.5.1' Feather.xcconfig
           grep -q 'FEATHER_PRODUCT_BUNDLE_IDENTIFIER=com.feather.lucas' Feather.xcconfig
 
-      - name: Compilar Feather 3.5.0 Stable
+      - name: Validate changed Swift syntax
+        run: |
+          set -euo pipefail
+          swiftc -frontend -parse Feather/Utilities/FullyLocalTLSManager.swift 'Feather/Views/Settings/Installation/Server & SSL/ServerView.swift' Feather/Extensions/FileManager+documents.swift Feather/Backend/Server/ServerInstaller+TLS.swift Feather/FeatherApp.swift
+
+      - name: Compilar Feather 3.5.1 TLS Beta 1
         run: |
           set -o pipefail
           make iphoneos 2>&1 | tee feather-build.log
@@ -180,7 +186,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Feather-3.5.0-Stable-build-log
+          name: Feather-3.5.1-TLS-Beta1-build-log
           path: feather-build.log
           if-no-files-found: warn
           retention-days: 7
@@ -192,11 +198,11 @@ jobs:
           test -f packages/Feather.ipa
           unzip -t packages/Feather.ipa >/dev/null
 
-          rm -rf /tmp/feather-350-stable
-          mkdir -p /tmp/feather-350-stable
-          unzip -q packages/Feather.ipa -d /tmp/feather-350-stable
+          rm -rf /tmp/feather-351-tls
+          mkdir -p /tmp/feather-351-tls
+          unzip -q packages/Feather.ipa -d /tmp/feather-351-tls
 
-          APP_PLIST=$(find /tmp/feather-350-stable/Payload -maxdepth 2 -name Info.plist -print -quit)
+          APP_PLIST=$(find /tmp/feather-351-tls/Payload -maxdepth 2 -name Info.plist -print -quit)
           test -n "$APP_PLIST"
 
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PLIST")
@@ -209,73 +215,25 @@ jobs:
           echo "Bundle ID: $BUNDLE_ID"
           echo "Nome: $DISPLAY_NAME"
 
-          test "$VERSION" = "3.5.0"
-          test "$BUILD" = "30502"
+          test "$VERSION" = "3.5.1"
+          test "$BUILD" = "30510"
           test "$BUNDLE_ID" = "com.feather.lucas"
           test "$DISPLAY_NAME" = "Feather"
 
-          test ! -f /tmp/feather-350-stable/Payload/Feather.app/server.pem
-          test ! -f /tmp/feather-350-stable/Payload/Feather.app/server.crt
-          test ! -f /tmp/feather-350-stable/Payload/Feather.app/commonName.txt
+          test ! -f /tmp/feather-351-tls/Payload/Feather.app/server.pem
+          test ! -f /tmp/feather-351-tls/Payload/Feather.app/server.crt
+          test ! -f /tmp/feather-351-tls/Payload/Feather.app/commonName.txt
 
-          cp packages/Feather.ipa Feather-3.5.0-Stable.ipa
+          cp packages/Feather.ipa Feather-3.5.1-TLS-Beta1.ipa
           cp packages/Feather.ipa Feather.ipa
-          shasum -a 256 Feather-3.5.0-Stable.ipa | tee Feather-3.5.0-Stable.sha256
+          shasum -a 256 Feather-3.5.1-TLS-Beta1.ipa | tee Feather-3.5.1-TLS-Beta1.sha256
 
-      - name: Preparar notas da versão
-        run: |
-          SHA=$(shasum -a 256 Feather-3.5.0-Stable.ipa | awk '{print $1}')
-
-          cat > RELEASE_NOTES.md <<EOF
-          # Feather 3.5.0
-
-          Versão estável promovida após validação da 3.5.0 Beta 1.
-
-          Destaques:
-          - Personalizações predefinidas passam a suportar opções avançadas de assinatura por aplicativo;
-          - Aparência pode ser definida individualmente como Claro ou Escuro;
-          - Requisito mínimo do iOS pode ser predefinido por aplicativo;
-          - Tipo de assinatura pode ser predefinido por aplicativo;
-          - Compartilhamento de arquivos, Compartilhamento do iTunes, ProMotion, Modo de Jogo e iPad em tela cheia passam a aceitar Padrão / Ativado / Desativado;
-          - Remover esquema de URL e Remover provisioning passam a aceitar Padrão / Ativado / Desativado;
-          - o estado Padrão não interfere nas opções normais do Feather;
-          - preservadas as personalizações já existentes de ícone, nome, identificador e versão;
-          - presets continuam sendo aplicados à Instalação rápida, Atualizações e fluxo manual;
-          - Ajustes > Redefinir agora apresenta as ações de Personalizações com o mesmo estilo visual das demais opções da tela;
-          - correção para evitar opções Padrão duplicadas nos seletores de personalização.
-
-          Versão: 3.5.0
-          Build: 30502
-          Bundle ID: com.feather.lucas
-          Build interna: NIGHTLY
-          SHA-256: $SHA
-          EOF
-
-      - name: Publicar release v3.5.0
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-
-          if gh release view v3.5.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "ERRO: release v3.5.0 já existe."
-            exit 1
-          fi
-
-          gh release create v3.5.0 \
-            Feather.ipa \
-            Feather-3.5.0-Stable.ipa \
-            Feather-3.5.0-Stable.sha256 \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Feather 3.5.0" \
-            --notes-file RELEASE_NOTES.md
-
-      - name: Confirmar publicação
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release view v3.5.0 \
-            --repo "$GITHUB_REPOSITORY" \
-            --json tagName,name,isDraft,isPrerelease,url,assets
+      - name: Upload validated test IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Feather-3.5.1-TLS-Beta1
+          path: |
+            Feather-3.5.1-TLS-Beta1.ipa
+            Feather-3.5.1-TLS-Beta1.sha256
+          if-no-files-found: error
+          retention-days: 14

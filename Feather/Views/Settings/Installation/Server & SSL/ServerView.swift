@@ -68,14 +68,15 @@ struct ServerView: View {
                 Section {
                     if let info = _tls.info {
                         let expired = !info.isCurrent
-                        let near = info.daysRemaining <= 7
+                        let days = info.daysRemaining
+                        let daysColor: Color = days <= 30 ? .red : (days <= 60 ? .yellow : .green)
                         Label(expired ? "Fora da validade" : "Certificado válido",
-                              systemImage: expired || near ? "exclamationmark.shield" : "checkmark.shield.fill")
-                            .foregroundStyle(expired ? Color.red : (near ? Color.orange : Color.green))
-                        LabeledContent("Validade restante", value: "\(info.daysRemaining) dias")
-                        ProgressView(value: min(1, max(0, info.notAfter.timeIntervalSinceNow /
-                            max(1, info.notAfter.timeIntervalSince(info.notBefore)))))
-                            .tint(expired ? .red : (near ? .orange : .green))
+                              systemImage: expired ? "exclamationmark.shield" : "checkmark.shield.fill")
+                            .foregroundStyle(expired ? Color.red : Color.green)
+                        LabeledContent("Validade restante") {
+                            Text("\(days) dias")
+                                .foregroundStyle(daysColor)
+                        }
                         LabeledContent("Domínio", value: info.subject)
                         LabeledContent("Emissor", value: info.issuer)
                         LabeledContent("Válido desde") { Text(info.notBefore.formatted(date: .numeric, time: .shortened)) }

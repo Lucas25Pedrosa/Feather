@@ -137,7 +137,11 @@ struct FullyLocalTLSInfo {
         guard validity.count == 2 else { throw FullyLocalTLSError.malformed }
         notBefore = try validity[0].date()
         notAfter = try validity[1].date()
-        subject = (SecCertificateCopySubjectSummary(certificate) as String?) ?? (try fields[i + 4].name())
+        if let summary = SecCertificateCopySubjectSummary(certificate) {
+            subject = summary as String
+        } else {
+            subject = try fields[i + 4].name()
+        }
         fingerprint = SHA256.hash(data: der).map { String(format: "%02X", $0) }.joined(separator: ":")
         let algorithms = [
             "2A864886F70D01010B": "SHA-256 com RSA",
@@ -245,8 +249,8 @@ struct FullyLocalTLSMaterial: Codable {
             privateDER = fields[2].bytes
         }
         guard let privateKey = SecKeyCreateWithData(privateDER as CFData, [
-            kSecAttrKeyType: kSecAttrKeyTypeRSA,
-            kSecAttrKeyClass: kSecAttrKeyClassPrivate
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPrivate
         ] as CFDictionary, nil),
         let derived = SecKeyCopyPublicKey(privateKey),
         let expected = SecCertificateCopyKey(leaf),
@@ -321,7 +325,7 @@ final class FullyLocalTLSManager: ObservableObject {
         reload()
         guard UserDefaults.standard.integer(forKey: "Feather.serverMethod") == 0,
               UserDefaults.standard.integer(forKey: "Feather.installationMethod") == 0,
-              UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true,
+              (UserDefaults.standard.object(forKey: Self.autoKey) as? Bool ?? true),
               let info, info.notAfter.timeIntervalSinceNow <= 30 * 86400,
               !busy, let password = FullyLocalTLSKeychain.read() else { return }
         if let last = UserDefaults.standard.object(forKey: Self.attemptKey) as? Date,
